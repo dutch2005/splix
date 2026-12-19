@@ -107,6 +107,17 @@ Run the Docker-oriented helper used by contributors with:
 Generated PPD files are committed and installed directly; end users do not
 need `cups-ppdc` to build the driver.
 
+## Cloud / container setup
+
+`scripts/cloud-setup.sh` installs the build dependencies with `apt-get` and
+configures and builds the `linux-debug` preset. It is intended for fresh
+Debian/Ubuntu containers such as Claude Code cloud environments:
+
+```bash
+sudo ./scripts/cloud-setup.sh
+ctest --test-dir build-debug --output-on-failure
+```
+
 ## Troubleshooting
 
 - `SpliX requires C++23 library support for std::expected`: use a newer
@@ -117,3 +128,6 @@ need `cups-ppdc` to build the driver.
 - `libcupsimage not found`: install `libcupsimage2-dev`.
 - `libjbig not found`: install `libjbig-dev` or configure with
   `-DDISABLE_JBIG=ON`.
+- Many `[clang-diagnostic-error]` messages such as `no template named
+  'expected'`: an installed clang-tidy is enabled automatically and cannot
+  parse the standard library. Configure with `-DCLANG_TIDY_EXE=OFF`.
