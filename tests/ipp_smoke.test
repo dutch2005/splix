@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Run through ipp_smoke.py against its isolated loopback queues only.
+{
+    NAME "Create a temporary $model queue"
+    OPERATION Create-Printer
+    RESOURCE /ipp/system
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR naturalLanguage attributes-natural-language en
+    ATTR uri system-uri $system
+    ATTR keyword printer-service-type print
+    ATTR keyword smi55357-driver $model
+    ATTR uri smi55357-device-uri $device
+    GROUP printer-attributes-tag
+    ATTR name printer-name $model
+    STATUS successful-ok
+}
+{
+    NAME "Check IPP 2.0 capabilities for $mode"
+    OPERATION Get-Printer-Attributes
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR naturalLanguage attributes-natural-language en
+    ATTR uri printer-uri $uri
+    STATUS successful-ok
+    EXPECT ipp-versions-supported WITH-VALUE 2.0
+    EXPECT identify-actions-default OF-TYPE keyword WITH-VALUE display
+    EXPECT identify-actions-supported OF-TYPE keyword WITH-VALUE display
+    EXPECT preferred-attributes-supported OF-TYPE boolean WITH-VALUE false
+    EXPECT document-format-supported WITH-VALUE image/pwg-raster
+    EXPECT pwg-raster-document-type-supported WITH-VALUE $raster
+    EXPECT print-color-mode-supported WITH-VALUE $mode
+    EXPECT media-supported WITH-VALUE na_letter_8.5x11in
+    EXPECT printer-resolution-supported WITH-VALUE 600dpi
+    EXPECT sides-supported WITH-VALUE $sides
+}
+{
+    NAME "Reject unsupported resolution with attribute fidelity"
+    OPERATION Validate-Job
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR naturalLanguage attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR name requesting-user-name $user
+    ATTR mimeMediaType document-format image/pwg-raster
+    ATTR boolean ipp-attribute-fidelity true
+    GROUP job-attributes-tag
+    ATTR resolution printer-resolution 601dpi
+    STATUS client-error-attributes-or-values-not-supported
+    EXPECT printer-resolution IN-GROUP unsupported-attributes-tag WITH-VALUE 601dpi
+}
+{
+    NAME "Print $raster PWG Raster"
+    OPERATION Print-Job
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR naturalLanguage attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR name requesting-user-name $user
+    ATTR mimeMediaType document-format image/pwg-raster
+    ATTR boolean ipp-attribute-fidelity true
+    GROUP job-attributes-tag
+    ATTR keyword media na_letter_8.5x11in
+    ATTR resolution printer-resolution 600dpi
+    ATTR keyword print-color-mode $mode
+    ATTR keyword sides $sides
+    FILE $filename
+    STATUS successful-ok
+    EXPECT job-id OF-TYPE integer WITH-VALUE >0
+    EXPECT job-uri
+}
+{
+    NAME "Verify that the job completed"
+    OPERATION Get-Job-Attributes
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR naturalLanguage attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR integer job-id $job-id
+    ATTR name requesting-user-name $user
+    STATUS successful-ok
+    EXPECT job-state WITH-VALUE 9 REPEAT-NO-MATCH REPEAT-LIMIT 10
+    EXPECT job-impressions-completed WITH-VALUE $pages
+    DISPLAY job-state
+    DISPLAY job-state-reasons
+}

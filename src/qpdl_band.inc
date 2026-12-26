@@ -69,7 +69,7 @@ static SP::Result<> _renderBand(const Request& request, const Band* band, bool m
         header[size+2] = static_cast<unsigned char>(dataSize >> 16);            // Data size 16 - 23
         header[size+3] = static_cast<unsigned char>(dataSize >> 8);             // Data size 8 - 15
         header[size+4] = static_cast<unsigned char>(dataSize);                  // Data size 0 - 7
-        if (auto res = _safeWrite(std::span(header.data(), size+5)); !res) return res;
+        if (auto res = _safeWrite(request, std::span(header.data(), size+5)); !res) return res;
 
         // Send the sub-header
         if (compression != 0x0D && compression != 0x0E) {
@@ -164,11 +164,11 @@ static SP::Result<> _renderBand(const Request& request, const Band* band, bool m
             } else
                 for (unsigned int j=0; j < 4; j++)
                     checkSum += header[size - j - 1];
-            if (auto res = _safeWrite(std::span(header.data(), size)); !res) return res;
+            if (auto res = _safeWrite(request, std::span(header.data(), size)); !res) return res;
         }
 
         // Send the data
-        if (auto res = _safeWrite(plane->data_span()); !res) return res;
+        if (auto res = _safeWrite(request, plane->data_span()); !res) return res;
 
         // Send the checksum
         header[0] = static_cast<unsigned char>(checkSum >> 24);                 // Checksum 24 - 31
@@ -182,7 +182,7 @@ static SP::Result<> _renderBand(const Request& request, const Band* band, bool m
             header[4] = 0;
             size++;
         }
-        if (auto res = _safeWrite(std::span(header.data(), size)); !res) return res;
+        if (auto res = _safeWrite(request, std::span(header.data(), size)); !res) return res;
         planeIdx++;
     }
 

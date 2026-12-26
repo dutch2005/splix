@@ -34,23 +34,14 @@
 #include <span>
 #include <vector>
 
-/* Helper for safe writing to STDOUT with result propagation */
-static SP::Result<> _safeWrite(std::span<const unsigned char> data)
+static SP::Result<> _safeWrite(const Request& request, std::span<const uint8_t> data)
 {
-    while (!data.empty()) {
-        ssize_t written = write(SP_STDOUT_FILENO, data.data(), data.size());
-        if (written == -1) {
-            if (errno == EINTR) continue;
-            ERRORMSG(_("Error while sending data to the printer (%d)"), errno);
-            return SP::Unexpected(SP::Error::IOError);
-        }
-        data = data.subspan(written);
-    }
+    if (!request.writeBytes(data)) return SP::Unexpected(SP::Error::IOError);
     return {};
 }
 
 /* Support function for algorithm of type 0x15 printers. */
-static SP::Result<> _outputAuxRecords(const Page* page)
+static SP::Result<> _outputAuxRecords(const Request& request, const Page* page)
 {
     // Get the first plane containing plane data.
     const Band *band = page->firstBand();
@@ -62,11 +53,11 @@ static SP::Result<> _outputAuxRecords(const Page* page)
         return {};
 
     // Output record type 0x13 and marker for record 0x14 .
-    if (auto res = _safeWrite(header); !res) return res;
+    if (auto res = _safeWrite(request, header); !res) return res;
 
     // Output BIH of JBIG data.
     if (page->getBIH()) {
-        if (auto res = _safeWrite(std::span(reinterpret_cast<const unsigned char*>(page->getBIH()), 20)); !res) return res;
+        if (auto res = _safeWrite(request, std::span(reinterpret_cast<const unsigned char*>(page->getBIH()), 20)); !res) return res;
     } else {
         ERRORMSG(_("Error getting BIH data for page"));
         return SP::Unexpected(SP::Error::InconsistentData);
@@ -74,10 +65,10 @@ static SP::Result<> _outputAuxRecords(const Page* page)
     std::array<unsigned char, 4> trail;
     trail[0] = 0; trail[1] = 0; trail[2] = 1;
     trail[3] = static_cast<unsigned char>((band->width() >> 8) + 65);
-    return _safeWrite(trail);
+    return _safeWrite(request, trail);
 }
 
-static SP::Result<> _renderJBIGBand([[maybe_unused]] const Request& request, const Band* band, bool mono)
+static SP::Result<> _renderJBIGBand(const Request& request, const Band* band, bool mono)
 {
     std::array<unsigned char, 0xc> header;
     // Black=4, Cyan=1, Magenta=2, Yellow=3
@@ -117,10 +108,10 @@ static SP::Result<> _renderJBIGBand([[maybe_unused]] const Request& request, con
         header[0xa] = static_cast<unsigned char>(dataSize >> 8);             // Data size 8 - 15
         header[0xb] = static_cast<unsigned char>(dataSize);                  // Data size 0 - 7
 
-        if (auto res = _safeWrite(std::span(header.data(), 0xC)); !res) return res;
+        if (auto res = _safeWrite(request, std::span(header.data(), 0xC)); !res) return res;
 
         // Send the data
-        if (auto res = _safeWrite(plane->data_span()); !res) return res;
+        if (auto res = _safeWrite(request, plane->data_span()); !res) return res;
 
         // Calculate and send the checksum
         checkSum  = plane->checksum();
@@ -130,7 +121,7 @@ static SP::Result<> _renderJBIGBand([[maybe_unused]] const Request& request, con
         cs[2] = static_cast<unsigned char>(checkSum >> 8);               // Checksum 8 - 15
         cs[3] = static_cast<unsigned char>(checkSum);                    // Checksum 0 - 7
 
-        if (auto res = _safeWrite(cs); !res) return res;
+        if (auto res = _safeWrite(request, cs); !res) return res;
     }
     return {};
 }

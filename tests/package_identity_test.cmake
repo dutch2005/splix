@@ -23,6 +23,10 @@ if(NOT root_cmake MATCHES "VERSION 3\\.0\\.0")
     message(FATAL_ERROR "CMake project version is not 3.0.0")
 endif()
 
+if(NOT SPLIX_LEGACY_FILTERS)
+    return()
+endif()
+
 file(GLOB ppd_files "${SPLIX_SOURCE_DIR}/ppd/*.ppd")
 list(LENGTH ppd_files ppd_count)
 if(NOT ppd_count EQUAL 248)

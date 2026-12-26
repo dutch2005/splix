@@ -11,6 +11,8 @@ bool render(Request& request)
         return false;
     }
 
+    _returnState = true;
+
     // Load the compression threads
     try {
         for (unsigned int i=0; i < THREADS; i++) {
@@ -72,6 +74,7 @@ bool render(Request& request)
         if (!res) {
              ERRORMSG(_("Failed to fetch next page from cache: %s"),
                       SP::to_string(res.error()).data());
+             _returnState = false;
              break;
         }
         page = std::move(*res);

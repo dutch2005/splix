@@ -61,6 +61,7 @@ class Algo0x13 : public Algorithm
         virtual SP::Result<std::unique_ptr<BandPlane>> compress(const Request& request,
                                      std::span<const uint8_t> data, uint32_t width,
                                      uint32_t height) override;
+        std::unique_ptr<BandPlane> nextPacket();
         virtual bool            reverseLineColumn() const override {return false;}
         virtual bool            inverseByte() const override {return false;}
         virtual bool            splitIntoBands() const override {return false;}

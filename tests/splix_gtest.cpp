@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "printer.h"
+#ifdef SPLIX_LEGACY_FILTERS
 #include "ppdfile.h"
+#endif
 #include "sp_semaphore.h"
 #include "band.h"
 #include "bandplane.h"
@@ -59,6 +61,7 @@ TEST(PrinterTest, DefaultInitialization) {
 // PPDFile Value Tests
 // ────────────────────────────────────────────────────────────────────────────
 
+#ifdef SPLIX_LEGACY_FILTERS
 TEST(PPDValueTest, StringSafety) {
     PPDValue v1("TestValue");
     PPDValue v2 = v1; // Copy assignment
@@ -70,6 +73,7 @@ TEST(PPDValueTest, StringSafety) {
     EXPECT_STREQ(static_cast<const char*>(v1), "NewValue");
     EXPECT_STREQ(static_cast<const char*>(v2), "TestValue"); // v2 should remain unchanged
 }
+#endif
 
 // ────────────────────────────────────────────────────────────────────────────
 // Synchronization Tests (SP::Semaphore)

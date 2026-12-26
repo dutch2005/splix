@@ -37,7 +37,7 @@ PPDFile::PPDFile() :
 {
 }
 
-PPDFile::~PPDFile() = default;
+PPDFile::~PPDFile() { close(); }
 
 /*
  * Ouverture et fermeture du fichier PPD

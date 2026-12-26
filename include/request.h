@@ -22,6 +22,8 @@
 #define _REQUEST_H_
 
 #include "printer.h"
+#include <span>
+#include <cstdint>
 
 class PPDFile;
 
@@ -52,24 +54,34 @@ class Request
             ManualShortEdge,
         };
 
-    protected:
-        PPDFile*                _ppd;
+        using Writer = bool (*)(void*, std::span<const uint8_t>);
+        bool writeBytes(std::span<const uint8_t> bytes) const;
+        void setOutput(Writer writer, void* context) {
+            _writer = writer;
+            _context = context;
+        }
 
-        const char*             _username;
-        const char*             _jobname;
-        const char*             _jobtitle;
-        unsigned long           _copiesNr;
+    protected:
+        Writer _writer = nullptr;
+        void* _context = nullptr;
+        PPDFile*                _ppd = nullptr;
+
+        const char*             _username = "";
+        const char*             _jobname = "";
+        const char*             _jobtitle = "";
+        unsigned long           _copiesNr = 1;
 
         Printer                 _printer;
 
-        Duplex                  _duplex;
-        bool                    _reverseDuplex;
+        Duplex                  _duplex = Simplex;
+        bool                    _reverseDuplex = false;
 
     public:
         /**
           * Initialize the instance.
           */
         Request();
+        Request(const SP::Model& model, const SP::Media& media, bool manualFeed);
         /**
           * Destroy the instance.
           */

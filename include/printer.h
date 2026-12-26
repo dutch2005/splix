@@ -24,6 +24,7 @@
 #include <string>
 #include <string_view>
 
+namespace SP { struct Model; struct Media; }
 class Request;
 
 /**
@@ -67,6 +68,7 @@ class Printer
           * Initialize a new instance.
           */
         Printer();
+        Printer(const SP::Model& model, const SP::Media& media, bool manualFeed);
         /**
           * Destroy the instance and free the internal memory used.
           */

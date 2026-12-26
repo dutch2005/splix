@@ -18,7 +18,7 @@
 #   apt-get install \
 #       gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
 #       cups libcups2-dev \
-#       libcups2-dev:arm64 libcupsimage2-dev:arm64 libjbig-dev:arm64
+#       libcups2-dev:arm64 libpappl-dev:arm64 libjbig-dev:arm64
 #
 # How it works:
 #   CMake's toolchain file is processed before CMakeLists.txt.  It tells CMake
@@ -71,8 +71,8 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 # ── pkg-config Cross-Compilation Override ────────────────────────────────────
 # By default pkg-config looks at the host's .pc files (/usr/lib/x86_64-linux-gnu).
 # We redirect it to the arm64 .pc files so that:
-#   - pkg_check_modules(CUPS REQUIRED cups) finds the arm64 CUPS library
-#   - execute_process(pkg-config --variable=cups_serverbin cups) returns the
+#   - pkg_check_modules finds the arm64 PAPPL library
+#   - pkg_get_variable for legacy CUPS install directories returns the
 #     correct arm64-aware install path
 #
 # PKG_CONFIG_LIBDIR  : replaces (not extends) the default search path

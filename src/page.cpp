@@ -19,7 +19,7 @@
  *
  */
 #include "page.h"
-#include "sp_portable.h"
+#include "swap_io.h"
 #include <algorithm>
 #include <cstring>
 #include "band.h"
@@ -129,19 +129,15 @@ SP::Result<> Page::swapToDisk(int fd)
         return SP::Unexpected(SP::Error::InvalidState);
     }
 
-    if (write(fd, &_xResolution, sizeof(_xResolution)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_yResolution, sizeof(_yResolution)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_width, sizeof(_width)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_height, sizeof(_height)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_colors, sizeof(_colors)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_pageNr, sizeof(_pageNr)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_copiesNr, sizeof(_copiesNr)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_compression, sizeof(_compression)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_empty, sizeof(_empty)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_bandsNr, sizeof(_bandsNr)) == -1) return SP::Unexpected(SP::Error::IOError);
+    if (!SP::Swap::writeFields(fd, _xResolution, _yResolution, _width, _height,
+                               _colors, _pageNr, _copiesNr, _compression, _empty, _bandsNr))
+        return SP::Unexpected(SP::Error::IOError);
 
-    if (0x15 == _compression && _bandsNr > 0 && !_bih.empty()) {
-        if (write(fd, _bih.data(), 20) == -1) return SP::Unexpected(SP::Error::IOError);
+    if (0x15 == _compression && _bandsNr > 0) {
+        if (_bih.size() != 20)
+            return SP::Unexpected(SP::Error::InconsistentData);
+        if (!SP::Swap::writeAll(fd, _bih.data(), _bih.size()))
+            return SP::Unexpected(SP::Error::IOError);
     }
 
     Band* band = _firstBand.get();
@@ -160,20 +156,14 @@ SP::Result<std::unique_ptr<Page>> Page::restoreIntoMemory(int fd)
     auto page = std::make_unique<Page>();
     uint32_t bandsCount = 0;
 
-    if (read(fd, &page->_xResolution, sizeof(page->_xResolution)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_yResolution, sizeof(page->_yResolution)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_width, sizeof(page->_width)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_height, sizeof(page->_height)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_colors, sizeof(page->_colors)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_pageNr, sizeof(page->_pageNr)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_copiesNr, sizeof(page->_copiesNr)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_compression, sizeof(page->_compression)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &page->_empty, sizeof(page->_empty)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &bandsCount, sizeof(bandsCount)) <= 0) return SP::Unexpected(SP::Error::IOError);
+    if (!SP::Swap::readFields(fd, page->_xResolution, page->_yResolution, page->_width,
+                              page->_height, page->_colors, page->_pageNr, page->_copiesNr,
+                              page->_compression, page->_empty, bandsCount))
+        return SP::Unexpected(SP::Error::IOError);
 
     if (0x15 == page->_compression && bandsCount > 0) {
         uint8_t bih[20];
-        if (read(fd, bih, 20) <= 0) return SP::Unexpected(SP::Error::IOError);
+        if (!SP::Swap::readAll(fd, bih, sizeof(bih))) return SP::Unexpected(SP::Error::IOError);
         page->setBIH(bih, 20);
     }
 
@@ -189,6 +179,10 @@ SP::Result<std::unique_ptr<Page>> Page::restoreIntoMemory(int fd)
 }
 
 void Page::setBIH(const uint8_t *bih_data, size_t size) {
+    if (!bih_data || size != 20) {
+        _bih.clear();
+        return;
+    }
     _bih.assign(bih_data, bih_data + size);
 }
 

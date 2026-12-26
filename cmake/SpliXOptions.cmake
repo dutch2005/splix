@@ -1,3 +1,4 @@
+option(SPLIX_LEGACY_FILTERS "Also build classic CUPS 2 PPD filters" OFF)
 option(DISABLE_JBIG "Disable JBIG compression" OFF)
 option(DISABLE_THREADS "Disable threading" OFF)
 option(DISABLE_BLACKOPTIM "Disable black optimization" OFF)

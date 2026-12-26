@@ -11,9 +11,10 @@ function(splix_require_cxx23)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
     set(_probe_variable
-        "SPLIX_HAS_REQUIRED_CXX${SPLIX_REQUIRED_CXX_STANDARD}")
+        "SPLIX_HAS_FORMAT_AND_CXX${SPLIX_REQUIRED_CXX_STANDARD}")
     check_cxx_source_compiles([=[
         #include <expected>
+        #include <format>
         #include <semaphore>
         #include <span>
         #include <thread>
@@ -26,7 +27,7 @@ function(splix_require_cxx23)
             std::span<const int> view{&item, 1};
             std::jthread worker([] {});
             ready.acquire();
-            return view.front() == 1 ? 0 : 1;
+            return std::format("{}", view.front()) == "1" ? 0 : 1;
         }
     ]=] ${_probe_variable})
 
@@ -35,7 +36,7 @@ function(splix_require_cxx23)
 
     if(NOT "${${_probe_variable}}")
         message(FATAL_ERROR
-            "SpliX requires C++23 library support for std::expected")
+            "SpliX requires C++23 library support for std::expected and std::format")
     endif()
 
     set(SPLIX_HAS_REQUIRED_CXX23 TRUE PARENT_SCOPE)

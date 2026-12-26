@@ -17,7 +17,7 @@ macro(splix_apply_hardening target)
 
     # 2. Buffer Fortification: Adds checks for dangerous functions (memcpy, etc).
     #    Level 3 is the modern gold standard. Requires optimization.
-    if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
         target_compile_definitions(${target} PRIVATE _FORTIFY_SOURCE=3)
     endif()
 
@@ -28,9 +28,6 @@ macro(splix_apply_hardening target)
     target_compile_options(${target} PRIVATE
         -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wcast-align
         -Wunused -Woverloaded-virtual -Wold-style-cast -Wnon-virtual-dtor
-        # SpliX remains a legacy PPD driver. Keep that known CUPS migration
-        # debt visible in the roadmap without masking new diagnostics.
-        -Wno-deprecated-declarations
     )
     set_target_properties(${target} PROPERTIES COMPILE_WARNING_AS_ERROR ON)
 
@@ -64,7 +61,7 @@ endmacro()
 
 # ── Link Time Optimization (LTO) ─────────────────────────────────────────────
 # Optimizes code across translation units. Significant for raster processing.
-if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
     include(CheckIPOSupported)
     check_ipo_supported(RESULT _LTO_SUPPORTED OUTPUT _LTO_ERROR)
     if(_LTO_SUPPORTED)

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+- Build the PAPPL IPP Printer Application by default with 104 device profiles,
+  including the four additional HP families in OpenPrinting master.
+- Isolate PPD files and external filters behind the CUPS 2 compatibility option.
+- Use physical dimensions in 1/300-inch units in QPDL page headers. Handle short
+  raster and cache reads, fixed-width padding and compression failures.
+- Exercise real IPP requests against temporary devices and inspect the resulting
+  PJL and QPDL bytes. Validate native Debian package contents.
+
 ## [3.0.0] - 2026-08-27
 
 This release proposal rebases Michael Maertzdorf's (`dutch2005`) comprehensive modernization onto OpenPrinting's 2.0.2 code line. It moves the 2006-era C++98 implementation to C++23 while preserving the SPL/QPDL protocol behavior covered by characterization and functional tests.

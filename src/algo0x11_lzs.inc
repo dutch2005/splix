@@ -43,17 +43,9 @@ SP::Result<> Algo0x11::_compress(std::span<const uint8_t> data, std::vector<uint
     // Compress the data
     //
     /* 6. Main compression loop. */
-    do {
+    while (r < size) {
         const uint32_t remaining = size - r;
         const uint32_t maxCompSize = std::min<uint32_t>(remaining, Algo0x11::MAX_COMPRESSED_BYTES);
-
-        // a) End of the compression?
-        if (maxCompSize == 0) {
-            if (rawDataCounter > 0) {
-                output[rawDataCounterPtr] = static_cast<uint8_t>(rawDataCounter - 1);
-            }
-            break;
-        }
 
         // b) Try to find a match in the pointer table
         bool matchFound = false;
@@ -114,7 +106,10 @@ SP::Result<> Algo0x11::_compress(std::span<const uint8_t> data, std::vector<uint
                 rawDataCounter = 0;
             }
         }
-    } while (r < size);
+    }
+    // A final literal run has no following match to close its control byte.
+    if (rawDataCounter)
+        output[rawDataCounterPtr] = static_cast<uint8_t>(rawDataCounter - 1);
 
     // Safety check: if compressed output exceeds input size, compression has
     // expanded the data. The original driver used a fixed buffer of input size

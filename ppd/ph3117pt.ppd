@@ -25,6 +25,7 @@
 *PJL EndPJL: "<09><1B>%-12345X"
 *cupsBackSide: "Normal"
 *QPDL ManualDuplex: "On"
+*QPDL FixedBandWidth: "True"
 *QPDL QPDLVersion: "2"
 *General DocHeaderValues: "<0><0><1>"
 *cupsVersion: 1.5

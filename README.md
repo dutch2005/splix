@@ -1,16 +1,41 @@
-# Driver for SPL2 and SPLc laser printers from Samsung, Xerox, Dell, Lexmark, and Toshiba
+# SpliX Printer Application
 
-Support for printing to SPL2- and SPLc-based printers. These are most of the cheaper laser printers from Samsung, but also rebranded ones from Xerox, Dell, Lexmark, and Toshiba. This driver is especially for those models not understanding standard languages like PostScript or PCL.
+SpliX gives SPL2 and SPLc laser printers an IPP interface. Run
+`splix-printer-app` on the host connected to the printer. Clients send
+PWG Raster over IPP and the application converts each page to the printer's
+SPL/QPDL protocol using PAPPL and the SpliX compression library.
 
-Both monochrome (ML-15xx, ML-16xx, ML-17xx, ML-18xx, ML-2xxx) and color (CLP-5xx, CLP-6xx) models are supported, and also their rebranded equivalents like the Xerox Phaser 6100 work with this driver.
+The default build uses C++23, CMake and pkg-config. It works with PAPPL built
+against libcups 2 or libcups 3. It installs one application with a compiled
+catalogue of 104 profiles. No PPD compiler, filter chain, Ghostscript process
+or external raster converter is required by that application.
 
-Note that older SPL1-based models (ML-12xx, ML-14xx) do not work. Use these printers with the older "gdi" driver which is built into GhostScript.
+## Quick start on Debian 13
 
-See installation instructions in the INSTALL file.
+```sh
+sudo apt install build-essential cmake pkg-config libpappl-dev libcups2-dev \
+  libjbig-dev cups-ipp-utils libgtest-dev python3 file
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --no-tests=error
+build/splix-printer-app drivers
+```
 
-The driver was created by Aurélien Croc (aurelien at ap2c dot org) and contains many contributions from Till Kamppeter (till dot kamppeter at gmail dot com). The C++23 modernization and build-system rework for 3.0.0 were contributed by Michael Maertzdorf (dutch2005). See `AUTHORS` for the contributor list.
+See [Building and testing](BUILDING.md) for queue setup, migration, packaging
+and limitations. The tests use temporary, file-backed devices. They do not
+send a physical print job.
 
-### Supported models
+For a **Samsung ML-1670**, keep JBIG enabled and select `ml1670`. The
+`ml1660` profile uses a different engine. If a USB identifier is ambiguous,
+check the printer label before selecting a profile. [Upstream issue
+#21](https://github.com/OpenPrinting/splix/issues/21) documents the error
+caused by selecting the wrong engine.
+
+## Printer profiles
+
+This list covers the compiled profiles. Automated output tests cannot verify
+every firmware revision. Early SPL1 devices such as ML-12xx and ML-14xx are
+outside the scope of this driver.
 
 | Manufacturer | Model         |
 | ------------ | ------------- |
@@ -112,36 +137,17 @@ The driver was created by Aurélien Croc (aurelien at ap2c dot org) and contains
 |         | 1110               |
 | HP      | Laser 10x          |
 |         | Laser MFP 13x      |
+|         | Laser 1003–1008    |
+|         | Laser MFP 1136–1139 / 1188 |
+|         | LaserJet MFP M433  |
+|         | LaserJet MFP M436  |
 | Toshiba | eSTUDIO180S        |
 | Lexmark | X215 MFP           |
 
-## Modernization
+## Contributing
 
-In 2024-2026, the project was revitalized and modernized:
-- **C++23 Modernization**: Full refactor of core data structures using modern RAII, member initializers, and standard library components (e.g., `std::span`, `std::semaphore`).
-- **CMake Build System**: Complete replacement of the legacy Makefile system with a robust, cross-platform CMake configuration supporting presets and multi-architecture builds.
-- **Robustness**: Integrated AddressSanitizer (ASan) and GTest-based unit testing for critical compression and synchronization code.
-- **CI/CD**: Fully automated GitHub Actions pipeline for verified releases.
+Preserve the protocol snapshots and run the test configurations in
+[BUILDING.md](BUILDING.md). See the [architecture guide](docs/wiki_architecture.md)
+for the IPP callbacks and shared compression code.
 
-## Development Standards
-
-- Prefer explicit ownership with RAII and standard containers.
-- Preserve the byte-level SPL/QPDL protocol snapshots when changing rendering
-  or compression code.
-- Keep synchronization on standard C++ primitives and add regression coverage
-  for concurrent cache changes.
-- Run the CMake test suite and sanitizer job before submitting changes.
-
-## Quick Start
-
-### Build Requirements
-- CMake 3.25+
-- A compiler and standard library providing C++23 `std::expected`, `std::span`,
-  `std::semaphore`, and `std::jthread` (CI verifies GCC 12+ with libstdc++)
-- CUPS Development libraries
-
-### Build Instructions
-```bash
-cmake --preset linux-amd64-release
-cmake --build --preset linux-amd64-release
-```
+The driver was created by Aurélien Croc (aurelien at ap2c dot org) and contains many contributions from Till Kamppeter (till dot kamppeter at gmail dot com). The C++23 modernization and build-system rework for 3.0.0 were contributed by Michael Maertzdorf (dutch2005). See `AUTHORS` for the contributor list.

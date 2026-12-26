@@ -51,6 +51,7 @@ bool render(Request& request)
         auto resPrev = document.getNextRawPage(request);
         if (!resPrev) {
             if (resPrev.error() != SP::Error::EndOfJob) {
+                returnState = false;
                 ERRORMSG(_("Error while loading next page: %s"), SP::to_string(resPrev.error()).data());
             }
             break;

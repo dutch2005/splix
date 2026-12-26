@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
+#include "band.h"
+#include "bandplane.h"
 #include "cache.h"
+#include "sp_portable.h"
 #include "page.h"
 
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <thread>
@@ -49,7 +53,7 @@ TEST(CacheConcurrency, ProducesAndConsumesEveryPageInOrder) {
 }
 
 TEST(CacheConcurrency, PreservesDuplexPagePolicyOrder) {
-    constexpr uint32_t kPageCount = 8;
+    constexpr uint32_t kPageCount = 81; // Force swaps above the default 30 resident pages.
     ASSERT_TRUE(initializeCache());
     CacheShutdown shutdown;
 
@@ -61,7 +65,9 @@ TEST(CacheConcurrency, PreservesDuplexPagePolicyOrder) {
     setNumberOfPages(kPageCount);
     setCachePolicy(EvenDecreasing);
 
-    const std::vector<uint32_t> expectedOrder{8, 6, 4, 2, 1, 3, 5, 7};
+    std::vector<uint32_t> expectedOrder;
+    for (uint32_t n = kPageCount & ~1u; n > 0; n -= 2) expectedOrder.push_back(n);
+    for (uint32_t n = 1; n <= kPageCount; n += 2) expectedOrder.push_back(n);
     for (const uint32_t expected : expectedOrder) {
         auto result = getNextPage();
         ASSERT_TRUE(result.has_value());
@@ -71,5 +77,30 @@ TEST(CacheConcurrency, PreservesDuplexPagePolicyOrder) {
     auto end = getNextPage();
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end.value(), nullptr);
+}
+
+template<class T>
+void checkTruncatedSwap(T& record) {
+    auto closeFile = [](FILE* stream) { std::fclose(stream); };
+    std::unique_ptr<FILE, decltype(closeFile)> file(std::tmpfile(), closeFile);
+    ASSERT_NE(file, nullptr);
+    const int fd = fileno(file.get());
+    ASSERT_TRUE(record.swapToDisk(fd).has_value());
+    const auto length = lseek(fd, 0, SEEK_CUR);
+    ASSERT_GT(length, 1);
+    ASSERT_EQ(ftruncate(fd, length - 1), 0);
+    ASSERT_EQ(lseek(fd, 0, SEEK_SET), 0);
+    const auto restored = T::restoreIntoMemory(fd);
+    ASSERT_FALSE(restored.has_value());
+    EXPECT_EQ(restored.error(), SP::Error::IOError);
+}
+
+TEST(CacheConcurrency, RejectsPartialSwapRecords) {
+    Page page;
+    Band band;
+    BandPlane plane;
+    checkTruncatedSwap(page);
+    checkTruncatedSwap(band);
+    checkTruncatedSwap(plane);
 }
 }  // namespace

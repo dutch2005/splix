@@ -19,64 +19,23 @@
  * 
  */
 #include "request.h"
-#include "errlog.h"
-#include "ppdfile.h"
+#include "sp_portable.h"
+#include <cerrno>
 
-/*
- * Constructeur - Destructeur
- * Init - Uninit
- */
-Request::Request()
+Request::Request() = default;
+Request::~Request() = default;
+
+Request::Request(const SP::Model& model, const SP::Media& media, bool manualFeed)
+    : _printer(model, media, manualFeed) {}
+
+bool Request::writeBytes(std::span<const uint8_t> bytes) const
 {
-}
-
-Request::~Request()
-{
-}
-
-
-
-/*
- * Chargement d'une requête
- * Load a request
- */
-bool Request::loadRequest(PPDFile* ppd, const char *jobname, 
-    const char *username, const char *jobtitle, unsigned long copiesNr)
-{
-    bool manualDuplex;
-    PPDValue value;
-
-    if (!ppd) {
-        ERRORMSG(_("Request: NULL PPD handle given"));
-        return false;
+    if (_writer) return _writer(_context, bytes);
+    while (!bytes.empty()) {
+        const auto count = write(SP_STDOUT_FILENO, bytes.data(), bytes.size());
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        bytes = bytes.subspan(static_cast<size_t>(count));
     }
-
-    _ppd = ppd;
-    _jobname = jobname ? jobname : _("Unknown");
-    _username = username ? username : getenv("USER");
-    _jobtitle = jobtitle ? jobtitle : _("Unknown job title");
-    _copiesNr = copiesNr;
-
-    // Get the duplex information
-    _reverseDuplex = ppd->get("ReverseDuplex").isTrue();
-    manualDuplex = ppd->get("ManualDuplex", "QPDL").isTrue();
-    value = ppd->get("Duplex");
-    if (value.isNull())
-        value = ppd->get("JCLDuplex");
-    if (value == "DuplexNoTumble")
-        _duplex = manualDuplex ? ManualLongEdge : LongEdge;
-    else if (value == "DuplexTumble")
-        _duplex = manualDuplex ? ManualShortEdge : ShortEdge;
-    else
-        _duplex = Simplex;
-
-    if (!_printer.loadInformation(*this)) {
-        ERRORMSG(_("Request: cannot load printer information"));
-        return false;
-    }
-    
     return true;
 }
-
-/* vim: set expandtab tabstop=4 shiftwidth=4 smarttab tw=80 cin enc=utf8: */
-

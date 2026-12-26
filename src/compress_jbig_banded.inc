@@ -42,6 +42,9 @@ static SP::Result<> _compressBandedJBIGPage(const Request& request, Page* page)
     page->setWidth(bufferWidth);
     bufferWidthInB = (bufferWidth + 7) / 8;
 
+    if (!bandHeight || !bufferWidthInB || hardMarginXInB >= (lineWidthInB + 1) / 2)
+        return SP::Unexpected(SP::Error::InvalidArgument);
+
     // Safety check for bandSize
     if (static_cast<uint64_t>(bufferWidthInB) * bandHeight > 0x20000000) {
         ERRORMSG(_("Calculated jbig band size is too large"));

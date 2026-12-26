@@ -157,11 +157,16 @@ SP::Result<std::unique_ptr<BandPlane>> Algo0x13::compress(const Request& request
         _compressed = true;
     }
 
-    if (_list.empty()) {
-        ERRORMSG(_("Algo0x13 list empty after compression"));
+    auto plane = nextPacket();
+    if (!plane)
         return SP::Unexpected(SP::Error::LogicError);
-    }
+    return plane;
+}
 
+std::unique_ptr<BandPlane> Algo0x13::nextPacket()
+{
+    if (_list.empty())
+        return nullptr;
     auto plane = std::move(_list.front());
     _list.pop_front();
     return plane;

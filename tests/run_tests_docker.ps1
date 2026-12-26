@@ -1,45 +1,19 @@
-# SpliX Docker Test Runner (Windows PowerShell)
-# Verifies: C++23, GTest Unit Tests, Functional Parity, and Package Generation
+# Usage: ./tests/run_tests_docker.ps1 [-TargetArch amd64|arm64|armhf|i386|riscv64]
+param(
+    [ValidateSet('amd64', 'arm64', 'armhf', 'i386', 'riscv64')]
+    [string]$TargetArch = 'amd64'
+)
+$ErrorActionPreference = 'Stop'
+$RootDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$Artifacts = Join-Path $RootDir 'artifacts'
+$Image = "splix-builder:$TargetArch"
 
-$ErrorActionPreference = "Stop"
+Get-Content -Raw (Join-Path $RootDir 'Dockerfile') |
+    docker build --platform linux/amd64 --build-arg "DEB_ARCH=$TargetArch" -t $Image -
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# Get project root
-$RootDir = Get-Location
-$RootDirPath = $RootDir.Path.Replace('\', '/')
-
-# Parameters
-$Image = "splix-builder"
-$CMakePreset = "ci-amd64"
-
-Write-Host "--- SpliX Modernization: Docker Verification ---" -ForegroundColor Cyan
-
-# Ensure artifact directory exists
-if (-not (Test-Path "artifacts")) {
-    New-Item -ItemType Directory -Path "artifacts" | Out-Null
-}
-
-$DockerCommand = @"
-set -e
-echo '>> Environment Ready (splix-builder)'
-rm -rf build
-cmake --preset $CMakePreset -B build
-cmake --build build -j`$(nproc)
-echo '>> Build Complete. Running Tests...'
-cd build
-ctest --output-on-failure
-echo '>> Tests Passed. Generating Package...'
-cpack -G DEB
-mkdir -p /workspace/artifacts
-cp *.deb /workspace/artifacts/
-echo '>> Artifacts copied to /workspace/artifacts/'
-"@
-
-# Run Docker
-docker run --rm `
-  -v "${RootDirPath}:/workspace" `
-  -w //workspace `
-  -e DEBIAN_FRONTEND=noninteractive `
-  $Image `
-  bash -c $DockerCommand
-
-Write-Host "--- Verification Complete ---" -ForegroundColor Green
+New-Item -ItemType Directory -Force -Path $Artifacts | Out-Null
+docker run --rm --platform linux/amd64 -e SPLIX_ARTIFACTS=/output `
+    -v "${RootDir}:/workspace:ro" -v "${Artifacts}:/output" `
+    $Image bash tests/test_build.sh $TargetArch
+exit $LASTEXITCODE

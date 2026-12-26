@@ -47,7 +47,10 @@ SP::Result<> Algo0x11::_lookupBestOccurs(std::span<const uint8_t> data)
 
     // Safety check: Don't process if data is too small for sampling
     if (data.size() < Algo0x11::COMPRESS_SAMPLE_RATE) {
-        return {}; // Not an error, just can't optimize
+        // Even a small band needs deterministic, nonzero back-references.
+        for (uint32_t i = 0; i < TABLE_PTR_SIZE; ++i)
+            _ptrArray[i] = i + 1;
+        return {};
     }
 
     try {

@@ -1,3 +1,8 @@
+include(GNUInstallDirs)
+install(TARGETS splix-printer-app RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+if(NOT SPLIX_LEGACY_FILTERS)
+    return()
+endif()
 install(TARGETS rastertoqpdl pstoqpdl
     RUNTIME DESTINATION "${SPLIX_FILTER_DIR}")
 

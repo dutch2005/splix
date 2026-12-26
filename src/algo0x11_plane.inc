@@ -41,7 +41,7 @@ SP::Result<std::unique_ptr<BandPlane>> Algo0x11::compress([[maybe_unused]] const
     auto plane = std::make_unique<BandPlane>();
     const size_t outputSize = output.size();
     plane->setData(std::move(output));
-    plane->setEndian(BandPlane::Endian::Dependant);
+    plane->setEndian(BandPlane::Endian::LittleEndian);
     plane->setCompression(0x11);
 
     DEBUGMSG(_("Finished band encoding: type=0x11, size=%zu"), outputSize);

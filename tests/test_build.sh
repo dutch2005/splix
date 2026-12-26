@@ -1,90 +1,62 @@
 #!/usr/bin/env bash
+# Build the default IPP application, run native tests and inspect the Debian package.
 set -euo pipefail
 
-echo "=================================================="
-echo " SPLIX BUILD-AND-TEST QA RUNNER"
-echo "=================================================="
-echo "This script simulates the CI workflow locally to"
-echo "catch syntax, CMake, and linking errors early."
-echo
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+host=$(dpkg --print-architecture)
+target=${1:-$host}
+case "$target" in
+    amd64|arm64|armhf|i386|riscv64) ;;
+    *) echo "Unsupported Debian architecture $target" >&2; exit 2 ;;
+esac
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(dirname "$SCRIPT_DIR")"
-
-cd "$ROOT_DIR"
-
-# Ensure we're cleaning any previous test artifacts
-rm -rf build-test
-mkdir build-test
-
-echo "1) Checking CMake configuration..."
-if ! cmake -S . -B build-test -DCMAKE_BUILD_TYPE=Debug 2>&1 | tee build-test/cmake_configure.log; then
-    echo "❌ CMake configuration failed."
-    exit 1
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+build="$work/build"
+artifacts=${SPLIX_ARTIFACTS:-"$PWD/artifacts"}
+if [[ "$target" == "$host" ]]; then
+    cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+else
+    cmake --preset "ci-$target" -B "$build" -DBUILD_TESTING=OFF
 fi
-echo "✅ CMake configured successfully."
+cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 
-echo "2) Building core binaries..."
-if ! cmake --build build-test --parallel 2>&1 | tee build-test/cmake_build.log | tail -n 5; then
-    echo "❌ CMake build failed. Full log: build-test/cmake_build.log"
-    tail -n 30 build-test/cmake_build.log
-    exit 1
+if [[ "$target" == "$host" ]]; then
+    ctest --test-dir "$build" --output-on-failure --no-tests=error
+else
+    echo "Cross build for $target on $host. Runtime tests skipped."
 fi
-echo "✅ CMake build completed successfully."
 
-echo "3) Executing binary health checks..."
-# The filters output their usage statement to stderr and exit with code 1.
-# We intercept the execution and check if the expected usage signature exists.
-#
-# For cross-compiled binaries (e.g. ARM64 on x86-64), we skip execution tests
-# and only verify the binary was produced.
-
-verify_binary() {
-    local bin_name=$1
-    if [ ! -f "build-test/$bin_name" ]; then
-        echo "❌ Binary $bin_name was not generated!"
+check_install() {
+    local root=$1 legacy
+    if [[ ! -x "$root/usr/bin/splix-printer-app" ]]; then
+        echo "Missing installed IPP application in $root" >&2
         exit 1
     fi
-
-    # Check if the binary is for the host architecture
-    local file_output
-    file_output=$(file "build-test/$bin_name" 2>/dev/null || true)
-    local host_arch
-    host_arch=$(uname -m)
-
-    # If the binary doesn't match the host, skip execution test
-    if [[ "$host_arch" == "x86_64" ]] && [[ "$file_output" != *"x86-64"* && "$file_output" != *"x86_64"* ]]; then
-        echo "⏭️  $bin_name is cross-compiled (not x86-64). Skipping execution test."
-        return 0
-    fi
-    if [[ "$host_arch" == "aarch64" ]] && [[ "$file_output" != *"aarch64"* && "$file_output" != *"ARM"* ]]; then
-        echo "⏭️  $bin_name is cross-compiled (not aarch64). Skipping execution test."
-        return 0
-    fi
-
-    # Run the binary. By design, it returns 1 and prints "Usage: " to stderr.
-    set +e
-    OUTPUT=$(./"build-test/$bin_name" 2>&1)
-    EXIT_CODE=$?
-    set -e
-
-    if [[ "$EXIT_CODE" -ne 1 ]]; then
-        echo "❌ $bin_name exited with unexpected code $EXIT_CODE."
+    legacy=$(find "$root" \( -name rastertoqpdl -o -name pstoqpdl -o -iname '*.ppd' \
+        -o -iname '*.ppd.gz' -o -iname '*.drv' \) -print -quit)
+    if [[ -n "$legacy" ]]; then
+        echo "Unexpected classic driver file $legacy" >&2
         exit 1
     fi
-
-    if [[ "$OUTPUT" != *"Usage:"* ]]; then
-        echo "❌ $bin_name failed syntax usage check. Output was:"
-        echo "$OUTPUT"
-        exit 1
-    fi
-    echo "✅ $bin_name binary execution health check passed."
 }
 
-verify_binary "rastertoqpdl"
-verify_binary "pstoqpdl"
-
-echo
-echo "=================================================="
-echo " ✅ ALL LOCAL PRE-PUSH CHECKS PASSED!"
-echo "=================================================="
+DESTDIR="$work/install" cmake --install "$build" --prefix /usr
+check_install "$work/install"
+(cd "$build" && DEB_HOST_ARCH="$target" cpack -G DEB)
+shopt -s nullglob
+packages=("$build"/*.deb)
+if [[ ${#packages[@]} != 1 || $(dpkg-deb -f "${packages[0]}" Architecture) != "$target" ]]; then
+    echo "Expected one Debian package for $target" >&2
+    exit 1
+fi
+# CPack allows unpackaged shared libraries. A successful build alone can
+# therefore produce a .deb with no PAPPL runtime dependency.
+if [[ $(dpkg-deb -f "${packages[0]}" Depends) != *libpappl* ]]; then
+    echo "Missing PAPPL dependency. Build using the Debian runtime packages." >&2
+    exit 1
+fi
+dpkg-deb -x "${packages[0]}" "$work/package"
+check_install "$work/package"
+mkdir -p "$artifacts"
+cp -v "${packages[0]}" "$artifacts/"

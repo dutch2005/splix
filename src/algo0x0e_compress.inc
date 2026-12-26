@@ -23,6 +23,9 @@ SP::Result<std::unique_ptr<BandPlane>> Algo0x0E::compress([[maybe_unused]] const
     /* The row-bytes of the bitmap. */
     const uint32_t rowBytes = ( width + 7 ) / 8;
 
+    if (data.size() < rowBytes * height)
+        return SP::Unexpected(SP::Error::InvalidArgument);
+
     /* This is the allowed raw data size per scan-line. */
     const uint32_t maxWorkRb = ( 0x40 == height ) ?
         0x09A0 / 8 : 0x1360 / 8;
@@ -52,10 +55,8 @@ SP::Result<std::unique_ptr<BandPlane>> Algo0x0E::compress([[maybe_unused]] const
     /* Main encoding loop for each scan-line.
        Top to bottom scan-line processing. */
     for (uint32_t h = height; h > 0; --h) {
-        if (data.empty()) break; // Safety
-
         // Current scanline view
-        std::span<const uint8_t> currentData = data.subspan(0, std::min<size_t>(workRb, data.size()));
+        const auto currentData = data.first(workRb);
 
         /* Adjust this working scan-line size
            up to where there is no blank bytes on the right end. */
@@ -125,7 +126,7 @@ SP::Result<std::unique_ptr<BandPlane>> Algo0x0E::compress([[maybe_unused]] const
 
         if (h > 1) {
             /* Proceed to the next scan-line. */
-            data = data.subspan(std::min<size_t>(rowBytes, data.size()));
+            data = data.subspan(rowBytes);
         }
     }
 

@@ -38,18 +38,6 @@ namespace {
     }
 } // anonymous namespace
 
-
-
-/*
- * Constructeur - Destructeur
- * Init - Uninit
- */
-Printer::Printer() = default;
-
-Printer::~Printer() = default;
-
-
-
 /*
  * Chargement des informations sur l'imprimante
  * Load the printer information
@@ -64,13 +52,13 @@ bool Printer::loadInformation(const Request& request)
         return false;
     }
     _bandHeight = request.ppd()->get("BandSize", "QPDL");
-    _specialBandWidth = request.ppd()->get("SpecialBandWidth", "QPDL");
-    _fixedBandWidth = request.ppd()->get("FixedBandWidth", "QPDL");
+    _specialBandWidth = request.ppd()->get("SpecialBandWidth", "QPDL").isTrue();
+    _fixedBandWidth = request.ppd()->get("FixedBandWidth", "QPDL").isTrue();
     _packetSize = request.ppd()->get("PacketSize", "QPDL");
     _packetSize *= 1024;
     _manufacturer = std::string(request.ppd()->get("Manufacturer"));
     _model = std::string(request.ppd()->get("ModelName"));
-    _color = request.ppd()->get("ColorDevice");
+    _color = request.ppd()->get("ColorDevice").isTrue();
     _qpdlVersion = request.ppd()->get("QPDLVersion", "QPDL");
     if (!_qpdlVersion || (_qpdlVersion > 3 && _qpdlVersion != 5)) {
         ERRORMSG(_("Invalid QPDL version. Operation aborted."));

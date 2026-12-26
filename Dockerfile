@@ -1,35 +1,23 @@
-# SpliX Modernized Build Environment
 FROM debian:trixie-slim
 
-LABEL maintainer="SpliX Modernization Team"
-LABEL version="2026.2"
+# Debian 13 supplies GCC 14. The CI toolchains cross-build from amd64.
+ARG DEB_ARCH=amd64
+RUN set -eu; \
+    case "$DEB_ARCH" in \
+        amd64)   compiler="" ;; \
+        arm64)   compiler=g++-aarch64-linux-gnu ;; \
+        armhf)   compiler=g++-arm-linux-gnueabihf ;; \
+        i386)    compiler=g++-i686-linux-gnu ;; \
+        riscv64) compiler=g++-riscv64-linux-gnu ;; \
+        *) echo "Unsupported Debian architecture $DEB_ARCH" >&2; exit 2 ;; \
+    esac; \
+    if [ "$DEB_ARCH" != amd64 ]; then dpkg --add-architecture "$DEB_ARCH"; fi; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential cmake pkg-config file $compiler \
+        "libpappl-dev:$DEB_ARCH" "libcups2-dev:$DEB_ARCH" "libjbig-dev:$DEB_ARCH" \
+        python3 cups-ipp-utils libgtest-dev; \
+    rm -rf /var/lib/apt/lists/*
 
-# Avoid interactive prompts during apt-get
-ENV DEBIAN_FRONTEND=noninteractive
-
-# Install core build dependencies
-# Debian trixie ships GCC 14 with full C++23 std::expected support
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    cmake \
-    ninja-build \
-    pkg-config \
-    ccache \
-    cups \
-    libcups2-dev \
-    libcupsimage2-dev \
-    libjbig-dev \
-    ca-certificates \
-    git \
-    xxd \
-    && rm -rf /var/lib/apt/lists/*
-
-# Set up ccache
-ENV PATH="/usr/lib/ccache:${PATH}"
-ENV CCACHE_DIR=/root/.ccache
-
-# Create workspace
 WORKDIR /workspace
-
-# Default command
 CMD ["bash"]

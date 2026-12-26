@@ -4,7 +4,6 @@ static SP::Result<> _compressWholePage(const Request& request, Page* page)
     uint32_t pageWidth, bandHeight, planeHeight, pageHeight, index;
     uint32_t bandNumber=0;
     std::vector<uint8_t> buffer;
-    Band *raw_current = nullptr;
     Algo0x13 algo[4];
 
     if (!request.printer()) {
@@ -42,47 +41,41 @@ static SP::Result<> _compressWholePage(const Request& request, Page* page)
         return SP::Unexpected(SP::Error::MemoryError);
     }
 
-    do {
-        std::unique_ptr<Band> current = nullptr;
-        for (uint32_t i=0; i < page->colorsNr(); i++) {
-            const uint8_t *curPlane = page->planeBuffer(static_cast<uint8_t>(i));
-            if (!curPlane) {
-                 ERRORMSG(_("Plane %u has no data"), i);
-                 return SP::Unexpected(SP::Error::LogicError);
-            }
-            SP::Result<std::unique_ptr<BandPlane>> planeRes = SP::Unexpected(SP::Error::None);
+    // JBIG encodes each whole plane once. Drain its packet queue in band
+    // order without re-copying the bitmap or treating normal EOF as an error.
+    const auto sourceStride = lineWidthInB + 2 * hardMarginXInB;
+    index = hardMarginY * sourceStride + hardMarginXInB;
+    auto first = std::make_unique<Band>(0, pageWidth, bandHeight);
+    for (uint8_t i = 0; i < page->colorsNr(); ++i) {
+        const auto* source = page->planeBuffer(i);
+        if (!source)
+            return SP::Unexpected(SP::Error::LogicError);
+        for (uint32_t y = 0; y < pageHeight; ++y)
+            std::copy_n(source + index + y * sourceStride, lineWidthInB,
+                        buffer.data() + y * lineWidthInB);
 
-            index = hardMarginY * (lineWidthInB + 2 * hardMarginXInB) +
-                hardMarginXInB;
-            for (uint32_t y = 0; y < pageHeight; y++) {
-                const uint32_t dstRowStart = y * lineWidthInB;
-                const uint32_t srcRowStart = index + y * (lineWidthInB + 2 * hardMarginXInB);
-
-                std::ranges::copy(std::span(curPlane + srcRowStart, lineWidthInB),
-                                  buffer.begin() + dstRowStart);
-            }
-            std::fill(buffer.begin() + pageHeight * lineWidthInB, buffer.end(), 0);
-
-            // Call the compression method
-            planeRes = algo[i].compress(request, buffer, page->width(),
-                planeHeight);
-            if (planeRes) {
-                std::unique_ptr<BandPlane> plane = std::move(*planeRes);
-                plane->setColorNr(static_cast<uint8_t>(i + 1));
-                if (!current)
-                    current = std::make_unique<Band>(bandNumber, page->width(),
-                        request.printer()->bandHeight());
-                current->registerPlane(std::move(plane));
-            } else if (planeRes.error() != SP::Error::None) {
-                 return SP::Unexpected(planeRes.error());
-            }
+        auto result = algo[i].compress(request, buffer, pageWidth, planeHeight);
+        if (!result)
+            return SP::Unexpected(result.error());
+        (*result)->setColorNr(static_cast<uint8_t>(i + 1));
+        first->registerPlane(std::move(*result));
+    }
+    page->registerBand(std::move(first));
+    for (bandNumber = 1; ; ++bandNumber) {
+        std::unique_ptr<Band> current;
+        for (uint8_t i = 0; i < page->colorsNr(); ++i) {
+            auto packet = algo[i].nextPacket();
+            if (!packet)
+                continue;
+            if (!current)
+                current = std::make_unique<Band>(bandNumber, pageWidth, bandHeight);
+            packet->setColorNr(static_cast<uint8_t>(i + 1));
+            current->registerPlane(std::move(packet));
         }
-        raw_current = current.get();
-        if (current)
-            page->registerBand(std::move(current));
-        bandNumber++;
-    } while (raw_current);
-
+        if (!current)
+            break;
+        page->registerBand(std::move(current));
+    }
     page->flushPlanes();
 
     return {};

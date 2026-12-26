@@ -10,9 +10,7 @@
             "generator": "Unix Makefiles",
             "binaryDir": "${sourceDir}/build-amd64",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             },
             "condition": {
                 "type": "equals",
@@ -28,9 +26,7 @@
             "binaryDir": "${sourceDir}/build-arm64",
             "toolchainFile": "${sourceDir}/cmake/toolchain-arm64.cmake",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             },
             "condition": {
                 "type": "equals",
@@ -77,9 +73,7 @@
             "generator": "Unix Makefiles",
             "binaryDir": "/tmp/splix-build",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
@@ -90,9 +84,7 @@
             "binaryDir": "/tmp/splix-build",
             "toolchainFile": "${sourceDir}/cmake/toolchain-arm64.cmake",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
@@ -103,9 +95,7 @@
             "binaryDir": "/tmp/splix-build",
             "toolchainFile": "${sourceDir}/cmake/toolchain-armhf.cmake",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
@@ -116,9 +106,7 @@
             "binaryDir": "/tmp/splix-build",
             "toolchainFile": "${sourceDir}/cmake/toolchain-i386.cmake",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
@@ -129,9 +117,7 @@
             "binaryDir": "/tmp/splix-build",
             "toolchainFile": "${sourceDir}/cmake/toolchain-riscv64.cmake",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         }
     ],

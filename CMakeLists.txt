@@ -14,6 +14,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(SpliXFeatures)
 splix_require_cxx23()
 
+include(CTest)
 include(SpliXOptions)
 include(SpliXHardening)
 include(SpliXDependencies)

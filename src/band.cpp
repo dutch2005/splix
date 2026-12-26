@@ -19,7 +19,7 @@
  *
  */
 #include "band.h"
-#include "sp_portable.h"
+#include "swap_io.h"
 #include "errlog.h"
 #include "bandplane.h"
 #include "page.h"
@@ -49,10 +49,8 @@ void Band::registerPlane(std::unique_ptr<BandPlane> plane)
 SP::Result<> Band::swapToDisk(int fd)
 {
     uint32_t colors = static_cast<uint32_t>(_planes.size());
-    if (write(fd, &_bandNr, sizeof(_bandNr)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &colors, sizeof(colors)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_width, sizeof(_width)) == -1) return SP::Unexpected(SP::Error::IOError);
-    if (write(fd, &_height, sizeof(_height)) == -1) return SP::Unexpected(SP::Error::IOError);
+    if (!SP::Swap::writeFields(fd, _bandNr, colors, _width, _height))
+        return SP::Unexpected(SP::Error::IOError);
 
     for (auto &plane : _planes) {
         auto res = plane->swapToDisk(fd);
@@ -66,10 +64,8 @@ SP::Result<std::unique_ptr<Band>> Band::restoreIntoMemory(int fd)
     uint32_t colors = 0;
     auto band = std::make_unique<Band>();
 
-    if (read(fd, &band->_bandNr, sizeof(band->_bandNr)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &colors, sizeof(colors)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &band->_width, sizeof(band->_width)) <= 0) return SP::Unexpected(SP::Error::IOError);
-    if (read(fd, &band->_height, sizeof(band->_height)) <= 0) return SP::Unexpected(SP::Error::IOError);
+    if (!SP::Swap::readFields(fd, band->_bandNr, colors, band->_width, band->_height))
+        return SP::Unexpected(SP::Error::IOError);
 
     // Safety check: SpliX supports up to 4 colors (CMYK)
     if (colors > 4) {

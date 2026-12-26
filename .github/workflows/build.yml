@@ -1,4 +1,4 @@
-name: Build Splix .deb Packages (CMake)
+name: Build and verify SpliX
 
 on:
   push:
@@ -17,159 +17,64 @@ concurrency:
 
 jobs:
   build:
-    name: Build ${{ matrix.deb_arch }}
+    name: Package ${{ matrix.deb_arch }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write # Required only when the release step runs for v* tags.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # ── AMD64 (native) ──────────────────────────────────────────────
-          - deb_arch: amd64
-            cmake_preset: ci-amd64
-
-          # ── ARM64 (cross-compiled) ─────────────────────────────────────
-          - deb_arch: arm64
-            cmake_preset: ci-arm64
-
-          # ── ARMHF (cross-compiled) ─────────────────────────────────────
-          - deb_arch: armhf
-            cmake_preset: ci-armhf
-
-          # ── i386 (cross-compiled) ──────────────────────────────────────
-          - deb_arch: i386
-            cmake_preset: ci-i386
-
-          # ── RISCV64 (cross-compiled) ───────────────────────────────────
-          - deb_arch: riscv64
-            cmake_preset: ci-riscv64
-
+        deb_arch: [amd64, arm64, armhf, i386, riscv64]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0        # Fetch all history for all branches and tags
-
-      - name: Restore ccache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-cmake-${{ matrix.deb_arch }}-${{ github.sha }}
-          restore-keys: |
-            ccache-cmake-${{ matrix.deb_arch }}-
-
-      - name: Build and package inside Debian stable
-        run: |
-          mkdir -p "${PWD}/artifacts" "${PWD}/.ccache"
-
-          docker run --rm \
-            --platform linux/amd64 \
-            -v "${PWD}:/workspace" \
-            -v "${PWD}/.ccache:/root/.ccache" \
-            -w /workspace \
-            -e CCACHE_DIR=/root/.ccache \
-            -e DEB_ARCH="${{ matrix.deb_arch }}" \
-            -e CMAKE_PRESET="${{ matrix.cmake_preset }}" \
-            -e GITHUB_REF_NAME="${{ github.ref_name }}" \
-            debian:stable \
-            bash -c '
-              set -euo pipefail
-
-              # ── Base dependencies ──────────────────────────────────────────
-              apt-get update -y
-              apt-get install -y --fix-missing \
-                build-essential cmake \
-                cups libcups2-dev libcupsimage2-dev libjbig-dev \
-                pkg-config ccache git ca-certificates
-
-              # ── Cross-compilation dependencies ───────────────────────
-              if [ "${DEB_ARCH}" != "amd64" ]; then
-                dpkg --add-architecture "${DEB_ARCH}"
-                apt-get update -y
-
-                case "${DEB_ARCH}" in
-                  arm64)   CROSS_PKG="gcc-aarch64-linux-gnu g++-aarch64-linux-gnu" ;;
-                  armhf)   CROSS_PKG="gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf" ;;
-                  i386)    CROSS_PKG="gcc-i686-linux-gnu g++-i686-linux-gnu" ;;
-                  riscv64) CROSS_PKG="gcc-riscv64-linux-gnu g++-riscv64-linux-gnu" ;;
-                esac
-
-                apt-get install -y --fix-missing ${CROSS_PKG} \
-                                   libcups2-dev:${DEB_ARCH} \
-                                   libcupsimage2-dev:${DEB_ARCH} \
-                                   libjbig-dev:${DEB_ARCH}
-              fi
-              # Put ccache wrappers first so they intercept gcc/g++ calls.
-              # For cross-compilation ccache transparently wraps the cross-compiler.
-              export PATH="/usr/lib/ccache:${PATH}"
-
-              # ── CMake configure + build ────────────────────────────────────
-              rm -rf /tmp/splix-build
-
-              cmake --preset "${CMAKE_PRESET}"
-              cmake --build --preset "${CMAKE_PRESET}"
-
-              # ── Package as .deb via CPack ──────────────────────────────────
-              cd /tmp/splix-build
-              cpack -G DEB
-
-              # Assert release identity and copy only the target package.
-              package_path="/tmp/splix-build/splix-3.0.0-${DEB_ARCH}.deb"
-              test -f "${package_path}"
-              cp -v "${package_path}" /workspace/artifacts/
-
-              echo "── Packaged artifacts ──────────────────────────────"
-              ls -lh /workspace/artifacts/
-            '
-
-      - name: Upload .deb artifact
-        uses: actions/upload-artifact@v7
+          persist-credentials: false
+      - run: bash tests/run_tests_docker.sh "${{ matrix.deb_arch }}"
+      - uses: actions/upload-artifact@v7
         with:
           name: splix-deb-${{ matrix.deb_arch }}
           path: artifacts/*.deb
           if-no-files-found: error
 
-      # On version tags (e.g. v3.0.0) attach the .deb files to the GitHub
-      # Release created for that tag.
-      - name: Attach to GitHub Release (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with:
-          files: artifacts/*.deb
-
-  # ── Sanitizer Check ────────────────────────────────────────────────────────
-  # Runs the functional test suite under AddressSanitizer and
-  # UndefinedBehaviorSanitizer to catch memory bugs in PRs.
-  security-audit:
-    name: Sanitizer Check (ASan/UBSan)
+  test:
+    name: Test ${{ matrix.config }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [sanitizers, reduced]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-
-      - name: Build and Test with Sanitizers
+          persist-credentials: false
+      - name: Run CTest in Debian
         run: |
-          docker run --rm \
-            -v "${PWD}:/workspace" \
-            -w /workspace \
-            debian:stable \
-            bash -c '
-              set -euo pipefail
-              apt-get update -y
-              apt-get install -y build-essential cmake cups libcups2-dev \
-                                 libcupsimage2-dev libjbig-dev pkg-config \
-                                 git ca-certificates xxd
-
-              # Configure with ASan preset
-              cmake --preset linux-asan
-              cmake --build --preset linux-asan
-
-              # Run tests (ctest will invoke functional_test.sh)
-              cd build-asan
-              ctest --output-on-failure
+          docker build -t splix-test - < Dockerfile
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/workspace:ro" -e CONFIG="${{ matrix.config }}" \
+            splix-test bash -ec '
+              if [[ "$CONFIG" == sanitizers ]]; then
+                cmake --preset linux-asan -B /tmp/build -DSPLIX_LEGACY_FILTERS=ON
+              else
+                cmake -S . -B /tmp/build -DDISABLE_JBIG=ON -DDISABLE_THREADS=ON
+              fi
+              cmake --build /tmp/build --parallel 3
+              ctest --test-dir /tmp/build --output-on-failure --no-tests=error
             '
+
+  release:
+    needs: [build, test]
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: splix-deb-*
+          merge-multiple: true
+          path: artifacts
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: artifacts/*.deb
+          fail_on_unmatched_files: true

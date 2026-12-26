@@ -77,6 +77,9 @@ SP::Result<std::unique_ptr<BandPlane>> Algo0x0D::compress([[maybe_unused]] const
     /* Number of row-bytes in the bitmap. */
     const uint32_t rowBytes = ( width + 7 ) / 8;
 
+    if (data.size() < rowBytes * height)
+        return SP::Unexpected(SP::Error::InvalidArgument);
+
     /* This is the working and therefore the effective printing width.
     Crop the working width if bitmap is longer than wrap width. */
     const uint32_t workWidth = ( width > wrapWidth ) ? wrapWidth : width;

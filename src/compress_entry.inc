@@ -1,7 +1,7 @@
 
 SP::Result<> compressPage(const Request& request, Page* page)
 {
-    if (!page)
+    if (!page || (page->colorsNr() != 1 && page->colorsNr() != 4))
         return SP::Unexpected(SP::Error::InvalidArgument);
 
     switch(page->compression()) {

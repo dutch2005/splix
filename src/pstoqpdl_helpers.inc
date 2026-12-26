@@ -60,7 +60,7 @@ static int _linkFilters(const char *arg1, const char *arg2, const char *arg3,
     int rasterInput[2], rasterOutput[2];
     int raster, splix;
 
-    // Call pstoraster
+    // Run the CUPS 2 gstoraster filter.
     if (pipe(rasterInput) || pipe(rasterOutput)) {
         ERRORMSG(_("Cannot create pipe (%i)"), errno);
         return 0;
@@ -91,17 +91,9 @@ static int _linkFilters(const char *arg1, const char *arg2, const char *arg3,
         dup2(rasterOutput[1], SP_STDOUT_FILENO);
         close(rasterInput[0]);
         close(rasterOutput[1]);
-        if (access(RASTERDIR "/" GSTORASTER, F_OK) != -1) {
-            // gstoraster filter exists
-            execl(RASTERDIR "/" GSTORASTER, RASTERDIR "/" GSTORASTER, arg1, arg2,
-                arg3, arg4, arg5, static_cast<char*>(nullptr));
-            ERRORMSG(_("Cannot execute gstoraster (%i)"), errno);
-        } else {
-            // use pstoraster if gstoraster doesn't exist
-            execl(RASTERDIR "/" PSTORASTER, RASTERDIR "/" PSTORASTER, arg1, arg2,
-                arg3, arg4, arg5, static_cast<char*>(nullptr));
-            ERRORMSG(_("Cannot execute %s (%i)"), PSTORASTER, errno);
-        }
+        execl(RASTERDIR "/" GSTORASTER, RASTERDIR "/" GSTORASTER, arg1, arg2,
+            arg3, arg4, arg5, static_cast<char*>(nullptr));
+        ERRORMSG(_("Cannot execute gstoraster (%i)"), errno);
         _exit(EXIT_FAILURE);
     }
     DEBUGMSG(_("raster launched with PID=%u"), raster);

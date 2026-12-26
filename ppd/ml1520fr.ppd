@@ -23,6 +23,7 @@
 *QPDL BandSize: "128"
 *PJL BeginPJL: "<1B>%-12345X"
 *PJL EndPJL: "<09><1B>%-12345X"
+*QPDL FixedBandWidth: "True"
 *QPDL QPDLVersion: "1"
 *General DocHeaderValues: "<0><0><0>"
 *cupsBackSide: "Normal"

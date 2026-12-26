@@ -33,6 +33,8 @@ static SP::Result<> _compressBandedPage(const Request& request, Page* page)
     if (page->xResolution() == 300 && page->yResolution() == 300)
         bandHeight /= 2;
 
+    if (lineWidthInB <= hardMarginXInB)
+        return SP::Unexpected(SP::Error::InvalidArgument);
     if (!bandHeight) {
         ERRORMSG(_("Invalid zero band height"));
         return SP::Unexpected(SP::Error::InvalidArgument);
@@ -86,7 +88,6 @@ static SP::Result<> _compressBandedPage(const Request& request, Page* page)
         if (pageHeight < bandHeight) {
             theEnd = true;
             localHeight = pageHeight;
-            std::fill(band.begin(), band.end(), 0);
         }
 
         for (uint32_t i=0; i < colors; i++) {
@@ -107,6 +108,11 @@ static SP::Result<> _compressBandedPage(const Request& request, Page* page)
                     ERRORMSG(_("Unknown compression algorithm. Aborted"));
                     return SP::Unexpected(SP::Error::InvalidArgument);
             }
+
+            // The previous plane may have inverted the entire buffer, including
+            // the unused rows. Reset padding for each color independently.
+            if (theEnd)
+                std::fill(band.begin(), band.end(), 0);
 
             // Copy the data into the band depending on the algorithm options
             if (algo->reverseLineColumn()) {

@@ -97,7 +97,7 @@ class PPDFile
     protected:
         struct DestDeleter { void operator()(cups_dest_t *d) const { if (d) cupsFreeDests(1, d); } };
         struct DInfoDeleter { void operator()(cups_dinfo_t *d) const { if (d) cupsFreeDestInfo(d); } };
-        struct PPDDeleter { void operator()(ppd_file_t *p) const { if (p) ppdClose(p); } };
+        struct PPDDeleter { void operator()(ppd_file_t *p) const; };
 
         std::unique_ptr<cups_dest_t, DestDeleter>   _dest;
         std::unique_ptr<cups_dinfo_t, DInfoDeleter> _dinfo;

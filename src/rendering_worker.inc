@@ -1,10 +1,11 @@
+#include <atomic>
 #include <thread>
 #include <mutex>
 #include <vector>
 
 static Document document;
 static std::mutex _lock;
-static bool _returnState=true;
+static std::atomic_bool _returnState{true};
 
 /*
  * This function is executed by each compression thread

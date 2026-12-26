@@ -1,75 +1,56 @@
-set(SPLIX_CORE_SOURCES
-    src/algo0x0d.cpp
-    src/algo0x0e.cpp
-    src/algo0x11.cpp
-    src/algo0x13.cpp
-    src/algo0x15.cpp
-    src/band.cpp
-    src/bandplane.cpp
-    src/cache.cpp
-    src/colors.cpp
-    src/compress.cpp
-    src/core.cpp
-    src/document.cpp
-    src/page.cpp
-    src/ppdfile.cpp
-    src/printer.cpp
-    src/qpdl.cpp
-    src/rendering.cpp
-    src/request.cpp
-    src/sp_semaphore.cpp)
-
-add_library(splix_core STATIC ${SPLIX_CORE_SOURCES})
+add_library(splix_core STATIC
+    src/algo0x0d.cpp src/algo0x0e.cpp src/algo0x11.cpp
+    src/algo0x13.cpp src/algo0x15.cpp src/band.cpp src/bandplane.cpp
+    src/colors.cpp src/compress.cpp src/models.cpp src/page.cpp
+    src/printer.cpp src/qpdl.cpp src/request.cpp)
 target_compile_features(splix_core PUBLIC cxx_std_23)
 splix_apply_hardening(splix_core)
-target_link_libraries(splix_core PUBLIC Cups::Cups Threads::Threads)
 target_include_directories(splix_core PUBLIC
-    "${CMAKE_CURRENT_BINARY_DIR}/include"
-    "${CUPS_INCLUDE_DIR}"
-    "${CUPS_INCLUDE_DIRS}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_compile_options(splix_core PUBLIC ${CUPS_CFLAGS_OTHER})
-
-if(DISABLE_THREADS)
-    target_compile_definitions(splix_core PUBLIC DISABLE_THREADS)
-else()
-    target_compile_definitions(splix_core PUBLIC
-        THREADS=${THREADS}
-        CACHESIZE=${CACHESIZE})
-endif()
-
+    "${CMAKE_CURRENT_BINARY_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
 if(DISABLE_JBIG)
     target_compile_definitions(splix_core PUBLIC DISABLE_JBIG)
 else()
-    # Algo0x13 and Algo0x15 live in the core archive. Consumers that exercise
-    # those objects, including characterization tests, need the JBIG symbols.
     target_link_libraries(splix_core PUBLIC ${JBIG_LIBRARY})
+    target_include_directories(splix_core PUBLIC "${JBIG_INCLUDE_DIR}")
 endif()
 if(DISABLE_BLACKOPTIM)
     target_compile_definitions(splix_core PUBLIC DISABLE_BLACKOPTIM)
 endif()
 
-add_executable(rastertoqpdl src/rastertoqpdl.cpp)
-splix_apply_hardening(rastertoqpdl)
-target_link_libraries(rastertoqpdl PRIVATE
-    splix_core
-    ${CUPS_LIBRARIES}
-    ${CUPSIMAGE_LIBRARY}
-    Threads::Threads)
-target_link_directories(rastertoqpdl PRIVATE ${CUPS_LIBRARY_DIRS})
+add_library(splix_ipp STATIC src/ipp_driver.cpp src/ipp_job.cpp src/ipp_raster.cpp)
+splix_apply_hardening(splix_ipp)
+target_link_libraries(splix_ipp PUBLIC splix_core PkgConfig::PAPPL Threads::Threads)
+add_executable(splix-printer-app src/ipp_main.cpp)
+splix_apply_hardening(splix-printer-app)
+target_link_libraries(splix-printer-app PRIVATE splix_ipp)
 
-add_executable(pstoqpdl src/pstoqpdl.cpp)
-splix_apply_hardening(pstoqpdl)
-target_compile_definitions(pstoqpdl PRIVATE
-    RASTERDIR="${SPLIX_FILTER_DIR}"
-    RASTERTOQPDL="rastertoqpdl"
-    GSTORASTER="${GSTORASTER_BIN}"
-    PSTORASTER="${PSTORASTER_BIN}"
-    CUPSPPD="${SPLIX_PPD_DIR}"
-    CUPSPROFILE="${SPLIX_PROFILE_DIR}")
-target_link_libraries(pstoqpdl PRIVATE
-    splix_core
-    ${CUPS_LIBRARIES}
-    ${CUPSIMAGE_LIBRARY}
-    Threads::Threads)
-target_link_directories(pstoqpdl PRIVATE ${CUPS_LIBRARY_DIRS})
+# Legacy queue adapters are separate so their PPD symbols and compiler
+# exceptions cannot leak into the IPP application, even in a combined build.
+if(SPLIX_LEGACY_FILTERS)
+    add_library(splix_legacy STATIC src/document.cpp src/ppdfile.cpp
+        src/legacy.cpp src/rendering.cpp)
+    splix_apply_hardening(splix_legacy)
+    target_compile_definitions(splix_legacy PUBLIC SPLIX_LEGACY_FILTERS)
+    target_compile_options(splix_legacy PRIVATE -Wno-deprecated-declarations)
+    target_link_libraries(splix_legacy PUBLIC splix_core splix_cache PkgConfig::CUPS)
+    foreach(target IN ITEMS rastertoqpdl pstoqpdl)
+        add_executable(${target} src/${target}.cpp)
+        splix_apply_hardening(${target})
+        target_link_libraries(${target} PRIVATE splix_legacy)
+    endforeach()
+    target_compile_definitions(pstoqpdl PRIVATE
+        RASTERDIR="${SPLIX_FILTER_DIR}" RASTERTOQPDL="rastertoqpdl"
+        GSTORASTER="gstoraster"
+        CUPSPPD="${SPLIX_PPD_DIR}" CUPSPROFILE="${SPLIX_PROFILE_DIR}")
+endif()
+
+if(SPLIX_LEGACY_FILTERS OR BUILD_TESTING)
+    add_library(splix_cache STATIC src/cache.cpp src/sp_semaphore.cpp)
+    splix_apply_hardening(splix_cache)
+    target_link_libraries(splix_cache PUBLIC splix_core Threads::Threads)
+    if(DISABLE_THREADS)
+        target_compile_definitions(splix_cache PUBLIC DISABLE_THREADS)
+    else()
+        target_compile_definitions(splix_cache PUBLIC THREADS=${THREADS} CACHESIZE=${CACHESIZE})
+    endif()
+endif()

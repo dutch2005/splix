@@ -69,19 +69,12 @@
         accumulatedHorizontalOffsetValue = 0;
     }
 
-    /* Zero value byte padding for data size alignment to 4-byte boundary. */
-    uint32_t zerosPad = 4 - (static_cast<uint32_t>(output.size()) % 4);
-
-    /* Pad anyway even if already aligned. */
-    if (zerosPad > 0 && zerosPad < 4) {
-        if (output.size() + zerosPad <= maximumBufferSize) {
-            output.insert(output.end(), zerosPad, 0);
-        } else {
-            ERRORMSG(_("No buffer during padding: 0xd"));
-            return SP::Unexpected(SP::Error::MemoryError);
-        }
-    }
-
+    // 0x0D always carries a zero terminator, even when the last packet
+    // already ends on a four-byte boundary (unlike 0x0E).
+    const size_t zerosPad = 4 - output.size() % 4;
+    if (output.size() + zerosPad > maximumBufferSize)
+        return SP::Unexpected(SP::Error::MemoryError);
+    output.insert(output.end(), zerosPad, 0);
 
     /* Prepare to return data encoded by algorithm 0xd. */
     auto plane = std::make_unique<BandPlane>();

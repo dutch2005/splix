@@ -1,119 +1,113 @@
-# Building SpliX 3.0.0
+# Building and testing SpliX
 
-SpliX 3.0.0 uses CMake and requires a compiler/standard-library pair with the
-C++23 facilities used by the driver: `std::expected`, `std::span`,
-`std::semaphore`, and `std::jthread`.
+## Native IPP application
 
-## Native build
+Use CMake 3.25 or newer, a C++23 compiler and library with `std::expected`
+and `std::format` (tested with GCC 14), pkg-config, PAPPL 1.3 or newer,
+the matching libcups headers, and JBIG-KIT. Use one libcups ABI per build.
+The default build includes tests and needs GoogleTest, Python 3 and ipptool.
 
-On Debian 13 (trixie) or a compatible Ubuntu release:
+On Debian 13, including a native arm64 host, run the following from the source
+directory. Limit parallelism to fit the available memory.
 
-```bash
-sudo apt-get update
-sudo apt-get install \
-  build-essential cmake pkg-config cups \
-  libcups2-dev libcupsimage2-dev libjbig-dev
-
-cmake --preset linux-amd64-release
-cmake --build --preset linux-amd64-release --parallel
-ctest --test-dir build-amd64 --output-on-failure
+```sh
+sudo apt install build-essential cmake pkg-config libpappl-dev libcups2-dev \
+  libjbig-dev cups-ipp-utils libgtest-dev python3 file
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --no-tests=error
+build/splix-printer-app drivers
 ```
 
-The minimum supported CMake version is 3.25. Configuration performs an actual
-C++23 library probe; compiler version numbers alone are not treated as proof of
-support.
+For an application-only build add `-DBUILD_TESTING=OFF` at configure time.
+For libcups 3 use a PAPPL build linked to libcups 3 and point
+`PKG_CONFIG_PATH` at that installation. Use a fresh build directory when
+changing the libcups ABI.
 
-## Debug and sanitizer builds
+To stage the single executable for inspection without system changes, run
+`DESTDIR="$PWD/stage" cmake --install build --prefix /usr`. To package a
+Debian build, run `(cd build && cpack -G DEB)`. The native package is named
+`splix-printer-app`. Installation does not start a service or migrate queues.
 
-```bash
-cmake --preset linux-debug
-cmake --build --preset linux-debug --parallel
-ctest --test-dir build-debug --output-on-failure
+## Local queue setup
 
-cmake --preset linux-asan
-cmake --build --preset linux-asan --parallel
-ctest --test-dir build-asan --output-on-failure
+Use an unprivileged user with access to the printer. Check existing queues
+with `lpstat -v` before starting. PAPPL may discover and add local printers
+on first launch. Arrange exclusive access to the USB device first. Keep
+the previous queue configuration for rollback.
+
+```sh
+build/splix-printer-app server -o listen-hostname=127.0.0.1 -o server-port=8631
 ```
 
-## Cross-compilation
+Check the local PAPPL web interface at `http://127.0.0.1:8631/` for any
+auto-added queues. In another terminal, inspect available devices.
 
-CI cross-compiles Debian packages for `arm64`, `armhf`, `i386`, and `riscv64`.
-For example, an ARM64 build on Debian requires:
-
-```bash
-sudo dpkg --add-architecture arm64
-sudo apt-get update
-sudo apt-get install \
-  gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
-  libcups2-dev:arm64 libcupsimage2-dev:arm64 libjbig-dev:arm64
-
-cmake --preset linux-arm64-release
-cmake --build --preset linux-arm64-release --parallel
+```sh
+build/splix-printer-app devices
 ```
 
-The `ci-*` presets use `/tmp/splix-build` and are intended for the GitHub
-Actions container. Toolchain files under `cmake/` select the target compiler,
-library roots, and target `pkg-config` directory.
+If the printer has not already been added, set `DEVICE_URI` to the exact URI
+reported by `devices`. For a confirmed Samsung ML-1670, use the following
+command. Choose a different driver ID from `drivers` for other models.
 
-## Package generation
-
-After a successful build:
-
-```bash
-cd build-amd64
-cpack -G DEB
+```sh
+build/splix-printer-app add -u ipp://127.0.0.1:8631/ipp/system \
+  -d ml1670 -m ml1670 -v "${DEVICE_URI:?Set DEVICE_URI first}"
 ```
 
-The resulting name follows `splix-3.0.0-<architecture>.deb`.
+Use the printer URI reported by PAPPL for the driverless client queue.
+For the example above this is `ipp://127.0.0.1:8631/ipp/print/ml1670`.
+The example binds to loopback. Before sharing on a network, configure
+authentication, TLS, listener addresses and firewall rules for your site.
+Avoid running two queues that can write to the same USB device at once.
 
-## Install paths and options
+## Print capabilities and limits
 
-Common overrides:
+- Use an IPP client that can render PWG Raster. The SpliX callbacks take
+  8-bit grayscale and, on color models, 8-bit sRGB. They do not implement
+  direct PDF or PostScript interpretation.
+- The application exposes 13 common media sizes, defaults to A4 at 600 dpi,
+  and offers automatic duplex only on profiles that support it. It does
+  not orchestrate a manual sheet-reinsertion pass or apply ICC profiles.
+- The ML-1670 uses QPDL 5 and JBIG compression (0x15). Keep JBIG enabled.
+  `-DDISABLE_JBIG=ON` leaves 91 profiles and omits the ML-1670.
+- Identify-Printer displays the queue ID and model on the server console.
+  No printer light or sound is controlled.
+- If successive connections stall on PAPPL 1.4.13, check the upstream
+  [listener fix](https://github.com/michaelrsweet/pappl/pull/457).
+- Verify media alignment, darkness, margins, paper feed and any duplex
+  hardware on the real device before replacing a production queue.
 
-```bash
-cmake -S . -B build \
-  -DSPLIX_FILTER_DIR=/usr/lib/cups/filter \
-  -DSPLIX_PPD_DIR=/usr/share/cups/model \
-  -DSPLIX_PROFILE_DIR=/usr/share/cups/profiles
+## Optional classic queues
+
+On libcups 2 only, `-DSPLIX_LEGACY_FILTERS=ON` also builds `rastertoqpdl`
+and `pstoqpdl` and installs the existing compatibility PPDs. These drivers
+use the old queue interface. The PostScript wrapper needs `gstoraster`
+from cups-filters. This option is off by default. It does not generate
+PPDs for new profiles. Prefer the native application for new queues.
+
+## Test configurations
+
+```sh
+cmake --preset linux-asan -DSPLIX_LEGACY_FILTERS=ON
+cmake --build build-asan --parallel 2
+ctest --test-dir build-asan --output-on-failure --no-tests=error
+
+cmake -S . -B build-reduced -DDISABLE_JBIG=ON -DDISABLE_THREADS=ON
+cmake --build build-reduced --parallel 2
+ctest --test-dir build-reduced --output-on-failure --no-tests=error
 ```
 
-Feature options:
+The IPP integration test starts isolated loopback servers, creates temporary
+file-backed queues, checks advertised capabilities and unsupported resolutions,
+submits PWG Raster, and checks completed jobs and QPDL output. The suite also
+checks all model and media mappings and encodes a nonblank page per profile.
+This is software regression coverage. It does not establish IPP Everywhere
+certification or physical printer compatibility.
 
-- `DISABLE_JBIG=ON` disables algorithms that require libjbig.
-- `DISABLE_THREADS=ON` disables threaded compression.
-- `DISABLE_BLACKOPTIM=ON` disables CMYK black optimization.
-- `THREADS=<n>` selects compression worker count.
-- `CACHESIZE=<pages>` selects the maximum resident compressed-page count.
-
-Install to the system or a staging root with:
-
-```bash
-sudo cmake --install build-amd64
-DESTDIR=/tmp/splix-stage cmake --install build-amd64
-```
-
-## Verification
-
-The native test suite includes byte-level compression characterization,
-concurrency behavior, filter functional tests, ASan/UBSan execution, and
-multi-architecture compile/package checks.
-
-Run the Docker-oriented helper used by contributors with:
-
-```bash
-./tests/run_tests_docker.sh
-```
-
-Generated PPD files are committed and installed directly; end users do not
-need `cups-ppdc` to build the driver.
-
-## Troubleshooting
-
-- `SpliX requires C++23 library support for std::expected`: use a newer
-  compiler and standard library together. A new compiler with an older library
-  can still fail this probe.
-- `CUPS development headers not found`: install `libcups2-dev` and
-  `pkg-config`.
-- `libcupsimage not found`: install `libcupsimage2-dev`.
-- `libjbig not found`: install `libjbig-dev` or configure with
-  `-DDISABLE_JBIG=ON`.
+For reproducible packages on an amd64 Docker host, use
+`bash tests/run_tests_docker.sh amd64`. Target choices also include
+`arm64`, `armhf`, `i386` and `riscv64`. Cross builds check the installed
+files, architecture and runtime dependencies. Run the tests on native
+hardware or under emulation separately.

@@ -11,8 +11,8 @@
 # ── Package metadata ─────────────────────────────────────────────────────────
 set(CPACK_PACKAGE_NAME              "splix")
 set(CPACK_PACKAGE_VERSION           "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_DESCRIPTION       "SpliX printer drivers for Samsung, Xerox, Dell, Lexmark, and Toshiba laser printers")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "CUPS drivers for SPL/QPDL laser printers")
+set(CPACK_PACKAGE_DESCRIPTION       "SpliX IPP Printer Application for Samsung, HP, Xerox, Dell, Lexmark and Toshiba")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "IPP Printer Application for SPL/QPDL laser printers")
 set(CPACK_PACKAGE_CONTACT           "github-actions@noreply.github.com")
 set(CPACK_PACKAGE_HOMEPAGE_URL      "https://github.com/OpenPrinting/splix")
 set(CPACK_RESOURCE_FILE_LICENSE     "${CMAKE_CURRENT_SOURCE_DIR}/COPYING")
@@ -23,7 +23,12 @@ set(CPACK_GENERATOR                 "DEB")
 # ── DEB-specific settings ────────────────────────────────────────────────────
 set(CPACK_DEBIAN_PACKAGE_SECTION    "misc")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY   "optional")
-set(CPACK_DEBIAN_PACKAGE_DEPENDS    "cups")
+if(SPLIX_LEGACY_FILTERS)
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "cups, cups-filters")
+else()
+    # Install alongside existing distro SpliX queues during a migration.
+    set(CPACK_DEBIAN_PACKAGE_NAME "splix-printer-app")
+endif()
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS  ON)
 
 # ── Architecture detection ───────────────────────────────────────────────────

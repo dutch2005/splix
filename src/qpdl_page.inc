@@ -1,7 +1,6 @@
 SP::Result<> renderPage(const Request& request, Page* page, bool lastPage)
 {
     unsigned char duplex=0, tumble=0, paperSource=1;
-    unsigned long width, height;
     std::array<unsigned char, 0x11> header;
     const Band* band;
     SP::Result<> (*selectedRenderBand)(const Request&, const Band*, bool);
@@ -43,20 +42,15 @@ SP::Result<> renderPage(const Request& request, Page* page, bool lastPage)
             break;
     }
 
-    width = page->width();
-    height = page->height();
+    // QPDL expresses the physical media size in 1/300 inch on all models.
+    // The compressed raster may be clipped, aligned or rendered at a higher DPI.
+    const auto width = static_cast<unsigned long>(ceil(300 * (request.printer()->pageWidth() / 72.0)));
+    const auto height = static_cast<unsigned long>(ceil(300 * (request.printer()->pageHeight() / 72.0)));
 
     if (0x15 == page->compression()) {
         selectedRenderBand = &_renderJBIGBand;
     } else {
         selectedRenderBand = &_renderBand;
-    }
-
-    if (request.printer()->fixedBandWidth() || 0x15 == page->compression()) {
-        // For CLP-310/315 and fixed bandwidth printers, multiply page
-        // dimensions in inches by 300.
-        width = static_cast<unsigned long>(ceil(300 * (request.printer()->pageWidth() / 72.0)));
-        height = static_cast<unsigned long>(ceil(300 * (request.printer()->pageHeight() / 72.0)));
     }
 
     // Send the page header
@@ -77,11 +71,11 @@ SP::Result<> renderPage(const Request& request, Page* page, bool lastPage)
     header[0xe] = static_cast<unsigned char>(request.printer()->qpdlVersion()); // QPDL Version
     header[0xf] = static_cast<unsigned char>(request.printer()->unknownByte3());// Colorplanes
     header[0x10] = static_cast<unsigned char>(page->xResolution() / 100);       // X Resolution
-    if (auto res = _safeWrite(std::span(header.data(), 0x11)); !res) return res;
+    if (auto res = _safeWrite(request, std::span(header.data(), 0x11)); !res) return res;
 
     // Send auxiliary records for clp-315 printers.
     if (0x15 == page->compression()) {
-        auto auxRes = _outputAuxRecords(page);
+        auto auxRes = _outputAuxRecords(request, page);
         if (!auxRes)
             return auxRes;
     }
@@ -99,7 +93,7 @@ SP::Result<> renderPage(const Request& request, Page* page, bool lastPage)
     header[0x0] = 1;                                // Signature
     header[0x1] = static_cast<unsigned char>(page->copiesNr() >> 8);            // Number of copies 8-15
     header[0x2] = static_cast<unsigned char>(page->copiesNr());                 // Number of copies 0-7
-    if (auto res = _safeWrite(std::span(header.data(), 0x3)); !res) return res;
+    if (auto res = _safeWrite(request, std::span(header.data(), 0x3)); !res) return res;
 
     return {};
 }
