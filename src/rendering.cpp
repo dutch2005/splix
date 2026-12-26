@@ -173,6 +173,7 @@ bool render(Request& request)
 {
     Document document;
     Page* page;
+    bool returnState = true;
 
     // Load the document
     if (!document.load(request)) {
@@ -200,10 +201,12 @@ bool render(Request& request)
             if (!renderPage(request, page))
                 ERRORMSG(_("Error while rendering the page. Check the previous "
                             "message. Trying to print the other pages."));
-        } else
+            fprintf(stderr, "PAGE: %lu %lu\n", page->pageNr(), page->copiesNr());
+        } else {
             ERRORMSG(_("Error while compressing the page. Check the previous "
                 "message. Trying to print the other pages."));
-        fprintf(stderr, "PAGE: %lu %lu\n", page->pageNr(), page->copiesNr());
+            returnState = false;
+        }
         delete page;
         page = document.getNextRawPage(request);
     }
@@ -211,7 +214,7 @@ bool render(Request& request)
     // Send the PJL footer
     request.printer()->sendPJLFooter(request);
 
-    return true;
+    return returnState;
 }
 
 #endif /* DISABLE_THREADS */

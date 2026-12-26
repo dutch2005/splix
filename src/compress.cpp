@@ -294,7 +294,8 @@ static bool _compressBandedJBIGPage(const Request& request, Page* page)
     unsigned long bufferWidth, specialBufferWidthInB, bandSize, hardMarginXInB=13, hardMarginY=100;
     unsigned char *planes[4], *band[4];
     unsigned long bandNumber=0, xLimitInB, bufferWidthInB;
-    Algo0x15 *algo = new Algo0x15;
+    Algo0x15 algo;
+    bool success = true;
     /* Image trimming are done from hardware margins defined in the ppd. */
     hardMarginXInB = ((unsigned long)ceil(page->convertToXResolution(request.
         printer()->hardMarginX())) + 7) / 8;
@@ -338,7 +339,7 @@ static bool _compressBandedJBIGPage(const Request& request, Page* page)
     bool theEnd = false;
     unsigned long indexSizeIncrement = bandHeight * lineWidthInB;
     unsigned long localHeight = bandHeight;
-    while (pageHeight) {
+    while (pageHeight && success) {
         Band *current = NULL;
         bool cmyPlanesHasData = false;
         // Special things to do for the last band
@@ -364,27 +365,22 @@ static bool _compressBandedJBIGPage(const Request& request, Page* page)
                 cmyPlanesHasData = true;
                 break;
             };
-        // Compress the entire band.
-        if (cmyPlanesHasData) {
-            for (unsigned int i=0; i < page->colorsNr(); i++) {
-                BandPlane *plane = algo->compress(request, band[i],
-                                                  bufferWidth, bandHeight);
-                if (plane) {
-                    plane->setColorNr((1 == page->colorsNr()) ? 4:i + 1);
-                    if (!current)
-                        current = new Band(bandNumber, bufferWidth, bandHeight);
-                    current->registerPlane(plane);
+        // A nonblank CMY band requires every plane. Otherwise only K
+        // needs encoding, and an entirely blank band can be omitted.
+        unsigned int first = cmyPlanesHasData ? 0 : page->colorsNr() - 1;
+        if (cmyPlanesHasData || !_isEmptyBand(band[first], bandSize)) {
+            current = new Band(bandNumber, bufferWidth, bandHeight);
+            for (unsigned int i=first; i < page->colorsNr(); i++) {
+                BandPlane *plane = algo.compress(request, band[i],
+                                                 bufferWidth, bandHeight);
+                if (!plane) {
+                    // Discard any planes already attached to this band.
+                    delete current;
+                    current = NULL;
+                    success = false;
+                    break;
                 }
-            }
-        } else if (!_isEmptyBand(band[page->colorsNr() - 1], bandSize)) { 
-            // Compress only the K band.
-            BandPlane *plane = algo->compress(request,
-                                              band[page->colorsNr() - 1],
-                                              bufferWidth, bandHeight);
-            if (plane) {
-                plane->setColorNr(4);
-                if (!current)
-                    current = new Band(bandNumber, bufferWidth, bandHeight);
+                plane->setColorNr(page->colorsNr() == 1 ? 4 : i + 1);
                 current->registerPlane(plane);
             }
         }
@@ -394,13 +390,12 @@ static bool _compressBandedJBIGPage(const Request& request, Page* page)
         index += indexSizeIncrement;
         pageHeight = theEnd ? 0 : pageHeight - bandHeight;
     }
-    if (page->bandsNr() > 0)
-        page->setBIH(algo->getBIHdata());
+    if (success && page->bandsNr() > 0)
+        page->setBIH(algo.getBIHdata());
     page->flushPlanes();
     for (unsigned int i=0; i < page->colorsNr(); i++)
         delete[] band[i];
-    delete algo;
-    return true;
+    return success;
 }
 
 static bool _compressWholePage(const Request& request, Page* page)
